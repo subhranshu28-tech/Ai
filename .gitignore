@@ -1,0 +1,7 @@
+# Unrelated projects in this workspace
+campus-mind-ai/
+freshrush-review/
+
+# Generated / local files
+*.log
+.DS_Store

@@ -1,0 +1,30 @@
+name: ai_chat_bot
+description: "A ChatGPT-style Flutter chat app with multiple free AI providers, streaming replies, and local chat history."
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ">=3.4.0 <4.0.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.8
+  flutter_markdown: ^0.7.5
+  http: ^1.2.2
+  provider: ^6.1.2
+  shared_preferences: ^2.3.2
+  material_ui: ^1.11.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+# 2.5.x of the Android implementation pulls in JNI native code, which needs an
+# x86_64 CMake/NDK toolchain. Pin the last method-channel based release.
+dependency_overrides:
+  shared_preferences_android: 2.4.28
+
+flutter:
+  uses-material-design: true
