@@ -11,7 +11,7 @@ import {
   UserPlus,
 } from 'lucide-react'
 import type { User, UserStatus } from '../data/store'
-import { users as initialUsers } from '../data/store'
+import { useAdminData } from '../data/AdminData'
 import {
   Avatar,
   Badge,
@@ -39,7 +39,8 @@ export default function UsersPage({
 }: {
   onToast: (message: string) => void
 }) {
-  const [users, setUsers] = useState<User[]>(initialUsers)
+  const { data, mutate } = useAdminData()
+  const users = data.users
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState<'all' | UserStatus>('all')
   const [page, setPage] = useState(0)
@@ -67,59 +68,50 @@ export default function UsersPage({
     (currentPage + 1) * PAGE_SIZE,
   )
 
-  const toggleStatus = (user: User) => {
+  const toggleStatus = async (user: User) => {
     const next: UserStatus = user.status === 'suspended' ? 'active' : 'suspended'
-    setUsers((previous) =>
-      previous.map((item) =>
-        item.id === user.id ? { ...item, status: next } : item,
-      ),
-    )
-    onToast(
-      next === 'suspended'
-        ? `${user.name} has been suspended`
-        : `${user.name} has been reactivated`,
-    )
+    try {
+      await mutate(`/api/users/${user.id}`, 'PATCH', { status: next })
+      onToast(
+        next === 'suspended'
+          ? `${user.name} has been suspended`
+          : `${user.name} has been reactivated`,
+      )
+    } catch {
+      onToast('Could not update user — is the admin server running?')
+    }
   }
 
-  const removeUser = () => {
+  const removeUser = async () => {
     if (!deleting) return
-    setUsers((previous) => previous.filter((user) => user.id !== deleting.id))
-    onToast(`${deleting.name} was removed`)
-    setDeleting(null)
+    try {
+      await mutate(`/api/users/${deleting.id}`, 'DELETE')
+      onToast(`${deleting.name} was removed`)
+      setDeleting(null)
+    } catch {
+      onToast('Could not remove user — is the admin server running?')
+    }
   }
 
-  const addUser = () => {
+  const addUser = async () => {
     const name = form.name.trim()
     const email = form.email.trim()
     if (!name || !email) {
       onToast('Name and email are required')
       return
     }
-    const initials = name
-      .split(' ')
-      .map((part) => part[0])
-      .join('')
-      .slice(0, 2)
-      .toUpperCase()
-    setUsers((previous) => [
-      {
-        id: `u${Date.now()}`,
+    try {
+      await mutate('/api/users', 'POST', {
         name,
         email,
-        initials,
-        color: 'bg-indigo-500',
         plan: form.plan,
-        status: 'pending',
-        chats: 0,
-        messages: 0,
-        joined: new Date().toISOString().slice(0, 10),
-        lastActive: 'Just now',
-      },
-      ...previous,
-    ])
-    setAdding(false)
-    setForm({ name: '', email: '', plan: 'Free' })
-    onToast(`${name} was added as a pending user`)
+      })
+      setAdding(false)
+      setForm({ name: '', email: '', plan: 'Free' })
+      onToast(`${name} was added as a pending user`)
+    } catch {
+      onToast('Could not add user — is the admin server running?')
+    }
   }
 
   return (

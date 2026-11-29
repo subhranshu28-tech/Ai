@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { CheckCircle2, X } from 'lucide-react'
 import { Sidebar, Topbar } from './components/Shell'
+import { AdminDataProvider } from './data/AdminData'
 import ConversationsPage from './pages/Conversations'
 import Dashboard from './pages/Dashboard'
 import ModelsPage from './pages/Models'
@@ -44,7 +45,8 @@ export default function App() {
   }, [toasts])
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
+    <AdminDataProvider>
+      <div className="min-h-screen bg-slate-50 text-slate-900 transition-colors dark:bg-slate-950 dark:text-slate-100">
       <Sidebar
         page={page}
         onNavigate={setPage}
@@ -95,6 +97,7 @@ export default function App() {
           </div>
         ))}
       </div>
-    </div>
+      </div>
+    </AdminDataProvider>
   )
 }

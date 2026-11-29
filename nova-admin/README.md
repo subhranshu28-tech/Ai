@@ -44,9 +44,19 @@ src/
   types.ts               shared page key type
 ```
 
-## Notes
+## Data and backend
 
-All collections in `src/data/store.ts` are empty: no sample users, chats, models,
-activity or usage records are bundled. The UI shows empty states until data is
-supplied. Replace these collections with API calls (or state from your backend)
-to populate the console. Theme choice is persisted in `localStorage`.
+The console reads and writes through `nova-server` (Express + JSON file storage).
+No sample records are bundled — it starts empty until the Flutter app syncs.
+
+Start the bridge first:
+
+```bash
+cd ../nova-server
+pnpm install
+pnpm dev
+```
+
+Then run the admin with `pnpm dev`. Set `VITE_ADMIN_API` if the bridge is not at
+`http://localhost:3001`. The UI polls `/api/state` every 5 seconds and shows a
+“Live” chip when connected. Theme choice is persisted in `localStorage`.

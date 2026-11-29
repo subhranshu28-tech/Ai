@@ -9,8 +9,9 @@ import {
   RotateCcw,
   Trash2,
 } from 'lucide-react'
-import type { Conversation, ProviderId } from '../data/store'
-import { conversations as initialConversations, formatNumber, providerLabel } from '../data/store'
+import type { ChatPreviewLine, Conversation, ProviderId } from '../data/store'
+import { formatNumber, providerLabel } from '../data/store'
+import { useAdminData } from '../data/AdminData'
 import { Badge, Modal, PageHeader, SearchInput } from '../components/ui'
 
 const PAGE_SIZE = 6
@@ -22,22 +23,8 @@ const providerTone: Record<ProviderId, 'indigo' | 'green' | 'amber' | 'rose'> = 
   custom: 'rose',
 }
 
-function transcript(chat: Conversation) {
-  return [
-    { role: 'user', text: `Help me with: ${chat.title.toLowerCase()}.` },
-    {
-      role: 'assistant',
-      text: `Sure — here's a starting point for **${chat.title}**. I broke it into clear steps so you can iterate quickly. Let me know which part you'd like to expand.`,
-    },
-    {
-      role: 'user',
-      text: 'Can you make it more concise and add a short example?',
-    },
-    {
-      role: 'assistant',
-      text: `Absolutely. Here's the condensed version with an example, generated using \`${chat.model}\`.`,
-    },
-  ]
+function transcript(chat: Conversation): ChatPreviewLine[] {
+  return chat.preview || []
 }
 
 export default function ConversationsPage({
@@ -45,7 +32,8 @@ export default function ConversationsPage({
 }: {
   onToast: (message: string) => void
 }) {
-  const [chats, setChats] = useState<Conversation[]>(initialConversations)
+  const { data, mutate } = useAdminData()
+  const chats = data.conversations
   const [query, setQuery] = useState('')
   const [provider, setProvider] = useState<'all' | ProviderId>('all')
   const [showArchived, setShowArchived] = useState(true)
@@ -74,21 +62,27 @@ export default function ConversationsPage({
     (currentPage + 1) * PAGE_SIZE,
   )
 
-  const toggleArchive = (chat: Conversation) => {
+  const toggleArchive = async (chat: Conversation) => {
     const next = chat.status === 'active' ? 'archived' : 'active'
-    setChats((previous) =>
-      previous.map((item) =>
-        item.id === chat.id ? { ...item, status: next } : item,
-      ),
-    )
-    onToast(next === 'archived' ? 'Conversation archived' : 'Conversation restored')
+    try {
+      await mutate(`/api/conversations/${chat.id}`, 'PATCH', { status: next })
+      onToast(
+        next === 'archived' ? 'Conversation archived' : 'Conversation restored',
+      )
+    } catch {
+      onToast('Could not update conversation — is the admin server running?')
+    }
   }
 
-  const removeChat = () => {
+  const removeChat = async () => {
     if (!deleting) return
-    setChats((previous) => previous.filter((chat) => chat.id !== deleting.id))
-    onToast(`Deleted “${deleting.title}”`)
-    setDeleting(null)
+    try {
+      await mutate(`/api/conversations/${deleting.id}`, 'DELETE')
+      onToast(`Deleted “${deleting.title}”`)
+      setDeleting(null)
+    } catch {
+      onToast('Could not delete conversation — is the admin server running?')
+    }
   }
 
   return (
@@ -290,6 +284,11 @@ export default function ConversationsPage({
               className="max-h-80 space-y-3 overflow-y-auto rounded-xl bg-slate-50 p-4 dark:bg-slate-800/50"
               style={{ scrollbarGutter: 'stable' }}
             >
+              {transcript(selected).length === 0 && (
+                <p className="py-6 text-center text-xs text-slate-400">
+                  Message preview was not included in this sync.
+                </p>
+              )}
               {transcript(selected).map((line, index) => (
                 <div
                   key={index}

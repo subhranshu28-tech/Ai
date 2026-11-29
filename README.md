@@ -6,10 +6,11 @@ A two-part AI chat product:
 | --- | --- | --- |
 | [`ai_chat_bot/`](ai_chat_bot/) | Flutter / Dart | **Nova Chat** — a ChatGPT-style mobile chat client |
 | [`nova-admin/`](nova-admin/) | React / Vite / TypeScript / Tailwind | **Nova Admin** — web console for managing the chat app |
+| [`nova-server/`](nova-server/) | Node / Express | Bridge API connecting the app to the admin console |
 
 The Flutter app talks directly to AI providers and stores chat history locally.
-The admin console currently ships with empty data collections and is ready to be
-wired to a backend.
+It reports metadata to `nova-server`, which the admin console reads and writes.
+No demo data is bundled — both sides start empty.
 
 ---
 
@@ -18,7 +19,8 @@ wired to a backend.
 ```
 .
 ├── ai_chat_bot/     Flutter client (Android + iOS folders included)
-└── nova-admin/      Web admin panel
+├── nova-admin/      Web admin panel
+└── nova-server/     Express bridge API + JSON file storage
 ```
 
 Each project has its own README with deeper setup notes:
@@ -122,9 +124,23 @@ until real data is supplied. Replace the store with API calls to connect a backe
 
 ---
 
+## Nova Server — bridge API
+
+```bash
+cd nova-server
+pnpm install
+pnpm dev          # http://localhost:3001
+```
+
+The app posts to `/api/ingest` and the admin polls `/api/state`. Set the app's
+admin URL in Settings (`http://10.0.2.2:3001` on the Android emulator, or your
+computer's LAN address on a device). Set `VITE_ADMIN_API` for the admin panel if
+the bridge is not on `localhost:3001`. See [nova-server/README.md](nova-server/README.md)
+for the full endpoint list.
+
 ## Notes
 
-- This is a client-side Flutter app; no backend or proxy is required for chatting.
+- Chatting itself is client-side; the bridge is only for admin reporting.
 - Streaming uses Server-Sent Events (SSE); non-streaming mode is available in Settings.
 - Gemini uses the `generateContent` / `streamGenerateContent` REST endpoints.
 - The admin panel is frontend-only and expects a backend to provide data.

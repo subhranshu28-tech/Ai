@@ -15,6 +15,21 @@ class SettingsScreen extends StatefulWidget {
 
 class _SettingsScreenState extends State<SettingsScreen> {
   bool _obscureKey = true;
+  late final TextEditingController _adminUrlController;
+
+  @override
+  void initState() {
+    super.initState();
+    _adminUrlController = TextEditingController(
+      text: context.read<SettingsController>().settings.adminUrl,
+    );
+  }
+
+  @override
+  void dispose() {
+    _adminUrlController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -57,7 +72,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                     ),
                   );
-                  if (confirmed ?? false) await controller.reset();
+                  if (confirmed ?? false) {
+                    await controller.reset();
+                    _adminUrlController.text = controller.settings.adminUrl;
+                  }
                 },
               ),
             ],
@@ -250,6 +268,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   selected: {settings.themeMode},
                   onSelectionChanged: (values) =>
                       controller.setThemeMode(values.first),
+                ),
+              ),
+              const SizedBox(height: 12),
+              _Section(
+                title: 'Admin sync',
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: _adminUrlController,
+                      decoration: const InputDecoration(
+                        labelText: 'Admin server URL',
+                        hintText: 'http://10.0.2.2:3001',
+                        border: OutlineInputBorder(),
+                      ),
+                      onChanged: (value) =>
+                          controller.patch(adminUrl: value.trim()),
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Report to Nova Admin'),
+                      subtitle: const Text(
+                        'Send chat metadata and usage to the admin console',
+                      ),
+                      value: settings.adminSync,
+                      onChanged: (value) => controller.patch(adminSync: value),
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final sent =
+                            await context.read<ChatController>().syncNow();
+                        if (!context.mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              sent
+                                  ? 'Synced with Nova Admin'
+                                  : 'Admin server unavailable — sync skipped',
+                            ),
+                          ),
+                        );
+                      },
+                      icon: const Icon(Icons.cloud_upload_outlined),
+                      label: const Text('Sync now'),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Use 10.0.2.2 for the Android emulator, or your computer\'s '
+                      'LAN address for a physical device.',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
               ),
               const SizedBox(height: 12),

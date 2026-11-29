@@ -28,4 +28,15 @@ void main() {
     expect(settings.providerId, 'pollinations');
     expect(settings.streaming, isTrue);
   });
+
+  test('admin sync settings survive a JSON round trip', () {
+    final settings = AppSettings(
+      adminUrl: 'http://192.168.1.10:3001',
+      adminSync: false,
+    );
+    final restored = AppSettings.decode(AppSettings.encode(settings));
+    expect(restored.adminUrl, 'http://192.168.1.10:3001');
+    expect(restored.adminSync, isFalse);
+    expect(restored.deviceId, settings.deviceId);
+  });
 }

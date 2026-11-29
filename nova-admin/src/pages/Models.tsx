@@ -9,7 +9,8 @@ import {
   Zap,
 } from 'lucide-react'
 import type { ModelConfig, ProviderId } from '../data/store'
-import { formatNumber, models as initialModels, providerLabel } from '../data/store'
+import { formatNumber, providerLabel } from '../data/store'
+import { useAdminData } from '../data/AdminData'
 import { Badge, Modal, PageHeader, Toggle } from '../components/ui'
 
 const providerIds = Object.keys(providerLabel) as ProviderId[]
@@ -26,7 +27,8 @@ export default function ModelsPage({
 }: {
   onToast: (message: string) => void
 }) {
-  const [models, setModels] = useState<ModelConfig[]>(initialModels)
+  const { data, mutate, refresh } = useAdminData()
+  const models = data.models
   const [query, setQuery] = useState('')
   const [filter, setFilter] = useState<'all' | ProviderId>('all')
   const [adding, setAdding] = useState(false)
@@ -46,38 +48,35 @@ export default function ModelsPage({
     })
   }, [models, query, filter])
 
-  const toggleModel = (model: ModelConfig) => {
+  const toggleModel = async (model: ModelConfig) => {
     const next = !model.enabled
-    setModels((previous) =>
-      previous.map((item) =>
-        item.id === model.id ? { ...item, enabled: next } : item,
-      ),
-    )
-    onToast(`${model.name} ${next ? 'enabled' : 'disabled'}`)
+    try {
+      await mutate(`/api/models/${model.id}`, 'PATCH', { enabled: next })
+      onToast(`${model.name} ${next ? 'enabled' : 'disabled'}`)
+    } catch {
+      onToast('Could not update model — is the admin server running?')
+    }
   }
 
-  const addModel = () => {
+  const addModel = async () => {
     const name = form.name.trim()
     if (!name) {
       onToast('Enter a model ID first')
       return
     }
-    setModels((previous) => [
-      {
-        id: `m${Date.now()}`,
+    try {
+      await mutate('/api/models', 'POST', {
         name,
         provider: form.provider,
         free: form.free,
-        enabled: true,
         context: form.context.trim() || '128K',
-        requests: 0,
-        latency: '—',
-      },
-      ...previous,
-    ])
-    setAdding(false)
-    setForm({ name: '', provider: 'openrouter', context: '128K', free: true })
-    onToast(`${name} added and enabled`)
+      })
+      setAdding(false)
+      setForm({ name: '', provider: 'openrouter', context: '128K', free: true })
+      onToast(`${name} added and enabled`)
+    } catch {
+      onToast('Could not add model — is the admin server running?')
+    }
   }
 
   return (
@@ -90,7 +89,10 @@ export default function ModelsPage({
             <button
               type="button"
               className="btn-ghost border border-slate-200 dark:border-slate-700"
-              onClick={() => onToast('Model catalog refreshed from providers')}
+              onClick={async () => {
+                await refresh()
+                onToast('Model catalog refreshed from admin server')
+              }}
             >
               <RefreshCw size={16} /> Refresh
             </button>

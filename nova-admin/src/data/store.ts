@@ -15,6 +15,11 @@ export interface User {
   lastActive: string
 }
 
+export interface ChatPreviewLine {
+  role: 'user' | 'assistant'
+  text: string
+}
+
 export interface Conversation {
   id: string
   title: string
@@ -26,6 +31,8 @@ export interface Conversation {
   tokens: number
   updated: string
   status: 'active' | 'archived'
+  userId?: string
+  preview?: ChatPreviewLine[]
 }
 
 export interface ModelConfig {
@@ -60,7 +67,18 @@ export interface ProviderShare {
   color: string
 }
 
-// No sample records are bundled. Connect a backend to populate these collections.
+export interface AdminState {
+  users: User[]
+  conversations: Conversation[]
+  models: ModelConfig[]
+  activity: Activity[]
+  usage: UsagePoint[]
+  providerShare: ProviderShare[]
+  settings: Record<string, unknown>
+  updatedAt?: string | null
+}
+
+// No sample records are bundled. The bridge server supplies live collections.
 export const users: User[] = []
 export const conversations: Conversation[] = []
 export const models: ModelConfig[] = []

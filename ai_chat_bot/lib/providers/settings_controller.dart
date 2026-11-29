@@ -28,6 +28,8 @@ class SettingsController extends ChangeNotifier {
     int? maxTokens,
     bool? streaming,
     bool? freeModelsOnly,
+    String? adminUrl,
+    bool? adminSync,
   }) =>
       update(
         settings.copyWith(
@@ -40,6 +42,8 @@ class SettingsController extends ChangeNotifier {
           maxTokens: maxTokens,
           streaming: streaming,
           freeModelsOnly: freeModelsOnly,
+          adminUrl: adminUrl,
+          adminSync: adminSync,
         ),
       );
 

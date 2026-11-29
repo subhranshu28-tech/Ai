@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/ai_config.dart';
 import '../data/models.dart';
+import '../services/admin_service.dart';
 import '../services/ai_service.dart';
 import 'settings_controller.dart';
 
@@ -11,9 +14,11 @@ class ChatController extends ChangeNotifier {
     required SharedPreferences prefs,
     required SettingsController settings,
     required AiService aiService,
+    required AdminService adminService,
   })  : _prefs = prefs,
         _settings = settings,
-        _aiService = aiService {
+        _aiService = aiService,
+        _adminService = adminService {
     threads = ChatThread.decodeList(_prefs.getString(_threadsKey));
     _activeThreadId = _prefs.getString(_activeKey);
     if (threads.isEmpty) {
@@ -29,6 +34,7 @@ class ChatController extends ChangeNotifier {
   final SharedPreferences _prefs;
   final SettingsController _settings;
   final AiService _aiService;
+  final AdminService _adminService;
 
   late List<ChatThread> threads;
   String? _activeThreadId;
@@ -223,9 +229,17 @@ class ChatController extends ChangeNotifier {
     _activeThreadId = thread.id;
   }
 
+  /// Send the current chat metadata to Nova Admin. Safe to call offline.
+  Future<bool> syncNow() => _adminService.syncAll(
+        settings: _settings.settings,
+        threads: threads,
+      );
+
   Future<void> _persist() async {
     await _prefs.setString(_threadsKey, ChatThread.encodeList(threads));
     await _prefs.setString(_activeKey, _activeThreadId ?? '');
+    // Best-effort, non-blocking sync. Chat continues when admin is offline.
+    unawaited(syncNow().catchError((_) => false));
   }
 
   String _titleFor(String text) {

@@ -1,8 +1,9 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Bell, Gauge, Save, Settings2, SlidersHorizontal } from 'lucide-react'
 import type { ProviderId } from '../data/store'
 import { providerLabel } from '../data/store'
+import { useAdminData } from '../data/AdminData'
 import { PageHeader, Toggle } from '../components/ui'
 
 type Tab = 'general' | 'ai' | 'limits' | 'notifications'
@@ -19,6 +20,8 @@ export default function SettingsPage({
 }: {
   onToast: (message: string) => void
 }) {
+  const { data, mutate } = useAdminData()
+  const [hydrated, setHydrated] = useState(false)
   const [tab, setTab] = useState<Tab>('general')
   const [general, setGeneral] = useState({
     name: 'Nova Chat',
@@ -48,7 +51,36 @@ export default function SettingsPage({
     weeklyReport: true,
   })
 
-  const save = () => onToast('Settings saved successfully')
+  useEffect(() => {
+    if (hydrated || Object.keys(data.settings).length === 0) return
+    const loaded = data.settings as {
+      general?: typeof general
+      ai?: typeof ai
+      limits?: typeof limits
+      notifications?: typeof notifications
+    }
+    if (loaded.general) setGeneral({ ...general, ...loaded.general })
+    if (loaded.ai) setAi({ ...ai, ...loaded.ai })
+    if (loaded.limits) setLimits({ ...limits, ...loaded.limits })
+    if (loaded.notifications) {
+      setNotifications({ ...notifications, ...loaded.notifications })
+    }
+    setHydrated(true)
+  }, [data.settings, hydrated])
+
+  const save = async () => {
+    try {
+      await mutate('/api/settings', 'PUT', {
+        general,
+        ai,
+        limits,
+        notifications,
+      })
+      onToast('Settings saved successfully')
+    } catch {
+      onToast('Could not save settings — is the admin server running?')
+    }
+  }
 
   return (
     <div>

@@ -19,16 +19,9 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import {
-  activity,
-  formatNumber,
-  formatTokens,
-  models,
-  providerShare,
-  usage,
-  users,
-} from '../data/store'
+import { formatNumber, formatTokens } from '../data/store'
 import type { Activity as ActivityItem } from '../data/store'
+import { useAdminData } from '../data/AdminData'
 import { PageHeader, StatCard } from '../components/ui'
 
 const tooltipStyle = {
@@ -68,6 +61,8 @@ function EmptyState({ label }: { label: string }) {
 
 export default function Dashboard() {
   const [metric, setMetric] = useState<'messages' | 'tokens'>('messages')
+  const { data, connected, loading } = useAdminData()
+  const { activity, models, providerShare, usage, users } = data
 
   const messagesToday = usage.at(-1)?.messages ?? 0
   const totalTokens = usage.reduce((sum, point) => sum + point.tokens, 0)
@@ -95,7 +90,7 @@ export default function Dashboard() {
         action={
           <span className="chip bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
             <span className="h-1.5 w-1.5 rounded-full bg-slate-400" />
-            {isEmpty ? 'No data connected' : 'Live'}
+            {connected ? (isEmpty ? 'Live · empty' : 'Live') : loading ? 'Connecting…' : 'No data connected'}
           </span>
         }
       />

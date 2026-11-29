@@ -18,8 +18,12 @@ class AppSettings {
     this.streaming = true,
     this.freeModelsOnly = true,
     this.themeMode = ThemeMode.system,
+    this.adminUrl = 'http://10.0.2.2:3001',
+    this.adminSync = true,
+    String? deviceId,
   })  : apiKeys = apiKeys ?? <String, String>{},
-        selectedModels = selectedModels ?? <String, String>{};
+        selectedModels = selectedModels ?? <String, String>{},
+        deviceId = deviceId ?? 'dev-${DateTime.now().microsecondsSinceEpoch}';
 
   String providerId;
   Map<String, String> apiKeys;
@@ -31,6 +35,9 @@ class AppSettings {
   bool streaming;
   bool freeModelsOnly;
   ThemeMode themeMode;
+  String adminUrl;
+  bool adminSync;
+  final String deviceId;
 
   String apiKeyFor(String providerId) => apiKeys[providerId] ?? '';
 
@@ -48,6 +55,9 @@ class AppSettings {
     bool? streaming,
     bool? freeModelsOnly,
     ThemeMode? themeMode,
+    String? adminUrl,
+    bool? adminSync,
+    String? deviceId,
   }) =>
       AppSettings(
         providerId: providerId ?? this.providerId,
@@ -61,6 +71,9 @@ class AppSettings {
         streaming: streaming ?? this.streaming,
         freeModelsOnly: freeModelsOnly ?? this.freeModelsOnly,
         themeMode: themeMode ?? this.themeMode,
+        adminUrl: adminUrl ?? this.adminUrl,
+        adminSync: adminSync ?? this.adminSync,
+        deviceId: deviceId,
       );
 
   Map<String, dynamic> toJson() => {
@@ -74,6 +87,9 @@ class AppSettings {
         'streaming': streaming,
         'freeModelsOnly': freeModelsOnly,
         'themeMode': themeMode.name,
+        'adminUrl': adminUrl,
+        'adminSync': adminSync,
+        'deviceId': deviceId,
       };
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -101,6 +117,9 @@ class AppSettings {
         (mode) => mode.name == json['themeMode'],
         orElse: () => ThemeMode.system,
       ),
+      adminUrl: (json['adminUrl'] as String?) ?? 'http://10.0.2.2:3001',
+      adminSync: (json['adminSync'] as bool?) ?? true,
+      deviceId: json['deviceId'] as String?,
     );
   }
 

@@ -64,6 +64,18 @@ lib/
   widgets/                   message bubble, input, empty state, model picker
 ```
 
+## Admin sync
+
+Settings → **Admin sync** lets the app report chat metadata to the Nova Admin
+bridge server (`nova-server/` in this repo).
+
+- Emulator: `http://10.0.2.2:3001`
+- Physical device: `http://<computer-lan-ip>:3001`
+
+Sync runs after every reply and can be triggered with **Sync now**. Only titles,
+provider/model, counts and a short message preview are sent — never API keys.
+The app keeps working normally when the admin server is offline.
+
 ## Notes
 
 - Streaming uses Server-Sent Events. Non-streaming mode is available in Settings
