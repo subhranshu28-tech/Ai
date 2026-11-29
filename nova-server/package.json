@@ -3,6 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
+  "packageManager": "pnpm@12.22.0",
+  "engines": {
+    "node": ">=20"
+  },
   "description": "Backend bridge between Nova Chat (Flutter) and Nova Admin (React).",
   "scripts": {
     "dev": "node --watch server.js",

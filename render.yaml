@@ -1,0 +1,31 @@
+services:
+  # Express bridge: Flutter app -> admin console
+  - type: web
+    name: nova-server
+    runtime: node
+    plan: free
+    rootDir: nova-server
+    buildCommand: pnpm install --frozen-lockfile
+    startCommand: pnpm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: PORT
+        value: "10000"
+
+  # React admin console
+  - type: static
+    name: nova-admin
+    plan: free
+    rootDir: nova-admin
+    buildCommand: pnpm install --frozen-lockfile && pnpm build
+    publishPath: dist
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_ADMIN_API
+        fromService:
+          type: web
+          name: nova-server
+          property: url

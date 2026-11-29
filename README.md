@@ -138,6 +138,20 @@ computer's LAN address on a device). Set `VITE_ADMIN_API` for the admin panel if
 the bridge is not on `localhost:3001`. See [nova-server/README.md](nova-server/README.md)
 for the full endpoint list.
 
+## Hosting (Render)
+
+A free [Render Blueprint](https://render.com/docs/blueprint-spec) is included at
+`render.yaml`. It deploys both parts from this repo:
+
+1. Push this repo to GitHub (already done).
+2. In Render, choose **New → Blueprint** and select `subhranshu28-tech/Ai`.
+3. Render creates `nova-server` (web service) and `nova-admin` (static site).
+4. The admin build receives `VITE_ADMIN_API` from the server's public URL automatically.
+
+Free web services sleep after inactivity, so the first admin request after a idle
+period may take a few seconds. The Flutter app's admin URL should be set to the
+`nova-server` URL for real devices/emulators.
+
 ## Notes
 
 - Chatting itself is client-side; the bridge is only for admin reporting.
