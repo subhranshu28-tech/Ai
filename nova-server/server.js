@@ -2,12 +2,24 @@ import cors from 'cors'
 import express from 'express'
 import fs from 'node:fs'
 import path from 'node:path'
+import pg from 'pg'
 import { fileURLToPath } from 'node:url'
 
+const { Pool } = pg
 const here = path.dirname(fileURLToPath(import.meta.url))
 const port = Number(process.env.PORT || 3001)
 const dataDir = path.join(here, 'data')
 const dataFile = path.join(dataDir, 'state.json')
+const databaseUrl = process.env.DATABASE_URL?.trim()
+const pool = databaseUrl
+  ? new Pool({
+      connectionString: databaseUrl,
+      max: 2,
+      ssl: databaseUrl.includes('localhost')
+        ? undefined
+        : { rejectUnauthorized: false },
+    })
+  : null
 
 const defaultSettings = {
   general: {
@@ -53,6 +65,8 @@ const providerColors = {
   custom: '#f43f5e',
 }
 
+let state = emptyState()
+
 function emptyState() {
   return {
     users: [],
@@ -65,20 +79,60 @@ function emptyState() {
   }
 }
 
-function loadState() {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(dataFile, 'utf8'))
-    return { ...emptyState(), ...parsed, settings: { ...defaultSettings, ...parsed.settings } }
-  } catch {
-    return emptyState()
+function normalizeState(candidate) {
+  const base = emptyState()
+  if (!candidate || typeof candidate !== 'object') return base
+  return {
+    ...base,
+    ...candidate,
+    settings: {
+      general: { ...base.settings.general, ...candidate.settings?.general },
+      ai: { ...base.settings.ai, ...candidate.settings?.ai },
+      limits: { ...base.settings.limits, ...candidate.settings?.limits },
+      notifications: {
+        ...base.settings.notifications,
+        ...candidate.settings?.notifications,
+      },
+    },
   }
 }
 
-let state = loadState()
+async function loadState() {
+  if (!pool) {
+    try {
+      return normalizeState(JSON.parse(fs.readFileSync(dataFile, 'utf8')))
+    } catch {
+      return emptyState()
+    }
+  }
 
-function saveState() {
-  fs.mkdirSync(dataDir, { recursive: true })
+  await pool.query('CREATE SCHEMA IF NOT EXISTS nova_admin')
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS nova_admin.state (
+      id integer PRIMARY KEY CHECK (id = 1),
+      data jsonb NOT NULL,
+      updated_at timestamptz NOT NULL DEFAULT now()
+    )
+  `)
+  await pool.query(
+    `INSERT INTO nova_admin.state (id, data)
+     SELECT 1, $1::jsonb
+     WHERE NOT EXISTS (SELECT 1 FROM nova_admin.state WHERE id = 1)`,
+    [JSON.stringify(emptyState())],
+  )
+  const result = await pool.query('SELECT data FROM nova_admin.state WHERE id = 1')
+  return normalizeState(result.rows[0]?.data)
+}
+
+async function saveState() {
   state.updatedAt = new Date().toISOString()
+  if (pool) {
+    await pool.query('UPDATE nova_admin.state SET data = $1::jsonb, updated_at = now() WHERE id = 1', [
+      JSON.stringify(state),
+    ])
+    return
+  }
+  fs.mkdirSync(dataDir, { recursive: true })
   const temporary = `${dataFile}.tmp`
   fs.writeFileSync(temporary, JSON.stringify(state, null, 2))
   fs.renameSync(temporary, dataFile)
@@ -148,213 +202,286 @@ function timeLabel(value) {
   return `${days}d ago`
 }
 
-const app = express()
-app.use(cors())
-app.use(express.json({ limit: '2mb' }))
-
-app.get('/api/health', (_request, response) => {
-  response.json({ ok: true, service: 'nova-server', updatedAt: state.updatedAt })
-})
-
-app.get('/api/state', (_request, response) => {
-  response.json(publicState())
-})
-
-app.post('/api/ingest', (request, response) => {
-  const body = request.body || {}
-  const deviceId = String(body.deviceId || '').trim()
-  if (!deviceId) {
-    return response.status(400).json({ error: 'deviceId is required' })
+async function start() {
+  try {
+    state = await loadState()
+  } catch (error) {
+    console.error('Could not load Nova Admin state:', error)
+    process.exit(1)
   }
 
-  const incomingUser = body.user || {}
-  upsert(state.users, {
-    id: deviceId,
-    name: incomingUser.name || 'Nova User',
-    email: incomingUser.email || `${deviceId}@device.local`,
-    initials: incomingUser.initials || initials(incomingUser.name || 'Nova User'),
-    color: incomingUser.color || 'bg-indigo-500',
-    plan: incomingUser.plan || 'Free',
-    status: 'active',
-    chats: 0,
-    messages: 0,
-    joined: incomingUser.joined || dayKey(),
-    lastActive: 'Just now',
+  const app = express()
+  app.use(cors())
+  app.use(express.json({ limit: '2mb' }))
+
+  const route = (handler) => async (request, response, next) => {
+    try {
+      await handler(request, response)
+    } catch (error) {
+      console.error(`Request ${request.method} ${request.path} failed:`, error)
+      if (!response.headersSent) {
+        response.status(500).json({ error: 'internal_server_error' })
+      }
+      next(error)
+    }
+  }
+
+  app.get('/api/health', (_request, response) => {
+    response.json({
+      ok: true,
+      service: 'nova-server',
+      storage: pool ? 'postgres' : 'file',
+      updatedAt: state.updatedAt,
+    })
   })
 
-  const incomingConversations = Array.isArray(body.conversations)
-    ? body.conversations
-    : body.conversation
-      ? [body.conversation]
-      : []
-  for (const conversation of incomingConversations) {
-    if (!conversation?.id) continue
-    upsert(state.conversations, {
-      ...conversation,
-      userId: deviceId,
-      status: conversation.status || 'active',
-    })
-  }
+  app.get('/api/state', (_request, response) => {
+    response.json(publicState())
+  })
 
-  if (Array.isArray(body.activity)) {
-    for (const event of body.activity) {
-      if (!event?.id) continue
-      upsert(state.activity, {
-        ...event,
-        time: timeLabel(event.time || new Date().toISOString()),
+  app.post(
+    '/api/ingest',
+    route(async (request, response) => {
+      const body = request.body || {}
+      const deviceId = String(body.deviceId || '').trim()
+      if (!deviceId) {
+        return response.status(400).json({ error: 'deviceId is required' })
+      }
+
+      const incomingUser = body.user || {}
+      upsert(state.users, {
+        id: deviceId,
+        name: incomingUser.name || 'Nova User',
+        email: incomingUser.email || `${deviceId}@device.local`,
+        initials: incomingUser.initials || initials(incomingUser.name || 'Nova User'),
+        color: incomingUser.color || 'bg-indigo-500',
+        plan: incomingUser.plan || 'Free',
+        status: 'active',
+        chats: 0,
+        messages: 0,
+        joined: incomingUser.joined || dayKey(),
+        lastActive: 'Just now',
       })
-    }
-    state.activity.sort((a, b) => String(b.time).localeCompare(String(a.time)))
-    state.activity = state.activity.slice(0, 200)
-  }
 
-  if (Array.isArray(body.models)) {
-    for (const model of body.models) {
-      if (!model?.id) continue
-      const existing = state.models.find((entry) => entry.id === model.id)
-      if (existing) {
-        existing.requests =
-            model.requests == null ? existing.requests || 0 : Number(model.requests)
-        if (model.latency && model.latency !== '—') existing.latency = model.latency
-      } else {
-        state.models.unshift({
-          id: model.id,
-          name: model.name || model.id,
-          provider: model.provider || 'custom',
-          free: model.free ?? true,
-          enabled: model.enabled ?? true,
-          context: model.context || '—',
-          requests: model.requests || 1,
-          latency: model.latency || '—',
+      const incomingConversations = Array.isArray(body.conversations)
+        ? body.conversations
+        : body.conversation
+          ? [body.conversation]
+          : []
+      for (const conversation of incomingConversations) {
+        if (!conversation?.id) continue
+        upsert(state.conversations, {
+          ...conversation,
+          userId: deviceId,
+          status: conversation.status || 'active',
         })
       }
-    }
-  }
 
-  if (body.usage) {
-    const day = body.usage.day || dayKey()
-    const existing = state.usage.find((point) => point.day === day)
-    if (existing && body.usage.replace) {
-      existing.messages = Number(body.usage.messages) || 0
-      existing.tokens = Number(body.usage.tokens) || 0
-    } else if (existing) {
-      existing.messages += Number(body.usage.messages) || 0
-      existing.tokens += Number(body.usage.tokens) || 0
-    } else {
-      state.usage.push({
-        day,
-        messages: Number(body.usage.messages) || 0,
-        tokens: Number(body.usage.tokens) || 0,
-      })
-    }
-    state.usage.sort((a, b) => a.day.localeCompare(b.day))
-    state.usage = state.usage.slice(-30)
-  }
+      if (Array.isArray(body.activity)) {
+        for (const event of body.activity) {
+          if (!event?.id) continue
+          upsert(state.activity, {
+            ...event,
+            time: timeLabel(event.time || new Date().toISOString()),
+          })
+        }
+        state.activity.sort((a, b) => String(b.time).localeCompare(String(a.time)))
+        state.activity = state.activity.slice(0, 200)
+      }
 
-  saveState()
-  response.json({ ok: true, state: publicState() })
-})
+      if (Array.isArray(body.models)) {
+        for (const model of body.models) {
+          if (!model?.id) continue
+          const existing = state.models.find((entry) => entry.id === model.id)
+          if (existing) {
+            existing.requests =
+              model.requests == null
+                ? existing.requests || 0
+                : Number(model.requests)
+            if (model.latency && model.latency !== '—') {
+              existing.latency = model.latency
+            }
+          } else {
+            state.models.unshift({
+              id: model.id,
+              name: model.name || model.id,
+              provider: model.provider || 'custom',
+              free: model.free ?? true,
+              enabled: model.enabled ?? true,
+              context: model.context || '—',
+              requests: model.requests || 1,
+              latency: model.latency || '—',
+            })
+          }
+        }
+      }
 
-app.post('/api/users', (request, response) => {
-  const { name, email, plan = 'Free' } = request.body || {}
-  if (!name || !email) {
-    return response.status(400).json({ error: 'name and email are required' })
-  }
-  const user = {
-    id: `u${Date.now()}`,
-    name: String(name),
-    email: String(email),
-    initials: initials(name),
-    color: 'bg-indigo-500',
-    plan,
-    status: 'pending',
-    chats: 0,
-    messages: 0,
-    joined: dayKey(),
-    lastActive: 'Just now',
-  }
-  state.users.unshift(user)
-  saveState()
-  response.status(201).json(user)
-})
+      if (body.usage) {
+        const day = body.usage.day || dayKey()
+        const existing = state.usage.find((point) => point.day === day)
+        if (existing && body.usage.replace) {
+          existing.messages = Number(body.usage.messages) || 0
+          existing.tokens = Number(body.usage.tokens) || 0
+        } else if (existing) {
+          existing.messages += Number(body.usage.messages) || 0
+          existing.tokens += Number(body.usage.tokens) || 0
+        } else {
+          state.usage.push({
+            day,
+            messages: Number(body.usage.messages) || 0,
+            tokens: Number(body.usage.tokens) || 0,
+          })
+        }
+        state.usage.sort((a, b) => a.day.localeCompare(b.day))
+        state.usage = state.usage.slice(-30)
+      }
 
-app.patch('/api/users/:id', (request, response) => {
-  const user = state.users.find((entry) => entry.id === request.params.id)
-  if (!user) return response.status(404).json({ error: 'user not found' })
-  if (request.body?.status) user.status = request.body.status
-  saveState()
-  response.json(user)
-})
-
-app.delete('/api/users/:id', (request, response) => {
-  state.users = state.users.filter((entry) => entry.id !== request.params.id)
-  state.conversations = state.conversations.filter(
-    (chat) => chat.userId !== request.params.id,
+      await saveState()
+      response.json({ ok: true, state: publicState() })
+    }),
   )
-  saveState()
-  response.json({ ok: true })
-})
 
-app.patch('/api/conversations/:id', (request, response) => {
-  const chat = state.conversations.find((entry) => entry.id === request.params.id)
-  if (!chat) return response.status(404).json({ error: 'conversation not found' })
-  if (request.body?.status) chat.status = request.body.status
-  saveState()
-  response.json(chat)
-})
-
-app.delete('/api/conversations/:id', (request, response) => {
-  state.conversations = state.conversations.filter(
-    (entry) => entry.id !== request.params.id,
+  app.post(
+    '/api/users',
+    route(async (request, response) => {
+      const { name, email, plan = 'Free' } = request.body || {}
+      if (!name || !email) {
+        return response.status(400).json({ error: 'name and email are required' })
+      }
+      const user = {
+        id: `u${Date.now()}`,
+        name: String(name),
+        email: String(email),
+        initials: initials(name),
+        color: 'bg-indigo-500',
+        plan,
+        status: 'pending',
+        chats: 0,
+        messages: 0,
+        joined: dayKey(),
+        lastActive: 'Just now',
+      }
+      state.users.unshift(user)
+      await saveState()
+      response.status(201).json(user)
+    }),
   )
-  saveState()
-  response.json({ ok: true })
-})
 
-app.post('/api/models', (request, response) => {
-  const { name, provider = 'openrouter', context = '128K', free = true } =
-    request.body || {}
-  if (!name) return response.status(400).json({ error: 'name is required' })
-  const model = {
-    id: `m${Date.now()}`,
-    name: String(name),
-    provider,
-    free: Boolean(free),
-    enabled: true,
-    context: String(context),
-    requests: 0,
-    latency: '—',
-  }
-  state.models.unshift(model)
-  saveState()
-  response.status(201).json(model)
-})
+  app.patch(
+    '/api/users/:id',
+    route(async (request, response) => {
+      const user = state.users.find((entry) => entry.id === request.params.id)
+      if (!user) return response.status(404).json({ error: 'user not found' })
+      if (request.body?.status) user.status = request.body.status
+      await saveState()
+      response.json(user)
+    }),
+  )
 
-app.patch('/api/models/:id', (request, response) => {
-  const model = state.models.find((entry) => entry.id === request.params.id)
-  if (!model) return response.status(404).json({ error: 'model not found' })
-  if (typeof request.body?.enabled === 'boolean') model.enabled = request.body.enabled
-  saveState()
-  response.json(model)
-})
+  app.delete(
+    '/api/users/:id',
+    route(async (request, response) => {
+      state.users = state.users.filter((entry) => entry.id !== request.params.id)
+      state.conversations = state.conversations.filter(
+        (chat) => chat.userId !== request.params.id,
+      )
+      await saveState()
+      response.json({ ok: true })
+    }),
+  )
 
-app.put('/api/settings', (request, response) => {
-  const incoming = request.body || {}
-  for (const section of Object.keys(defaultSettings)) {
-    if (incoming[section]) {
-      state.settings[section] = { ...state.settings[section], ...incoming[section] }
-    }
-  }
-  saveState()
-  response.json(state.settings)
-})
+  app.patch(
+    '/api/conversations/:id',
+    route(async (request, response) => {
+      const chat = state.conversations.find(
+        (entry) => entry.id === request.params.id,
+      )
+      if (!chat) {
+        return response.status(404).json({ error: 'conversation not found' })
+      }
+      if (request.body?.status) chat.status = request.body.status
+      await saveState()
+      response.json(chat)
+    }),
+  )
 
-app.delete('/api/state', (_request, response) => {
-  state = emptyState()
-  saveState()
-  response.json({ ok: true })
-})
+  app.delete(
+    '/api/conversations/:id',
+    route(async (request, response) => {
+      state.conversations = state.conversations.filter(
+        (entry) => entry.id !== request.params.id,
+      )
+      await saveState()
+      response.json({ ok: true })
+    }),
+  )
 
-app.listen(port, () => {
-  console.log(`nova-server listening on http://localhost:${port}`)
-})
+  app.post(
+    '/api/models',
+    route(async (request, response) => {
+      const { name, provider = 'openrouter', context = '128K', free = true } =
+        request.body || {}
+      if (!name) return response.status(400).json({ error: 'name is required' })
+      const model = {
+        id: `m${Date.now()}`,
+        name: String(name),
+        provider,
+        free: Boolean(free),
+        enabled: true,
+        context: String(context),
+        requests: 0,
+        latency: '—',
+      }
+      state.models.unshift(model)
+      await saveState()
+      response.status(201).json(model)
+    }),
+  )
+
+  app.patch(
+    '/api/models/:id',
+    route(async (request, response) => {
+      const model = state.models.find((entry) => entry.id === request.params.id)
+      if (!model) return response.status(404).json({ error: 'model not found' })
+      if (typeof request.body?.enabled === 'boolean') {
+        model.enabled = request.body.enabled
+      }
+      await saveState()
+      response.json(model)
+    }),
+  )
+
+  app.put(
+    '/api/settings',
+    route(async (request, response) => {
+      const incoming = request.body || {}
+      for (const section of Object.keys(defaultSettings)) {
+        if (incoming[section]) {
+          state.settings[section] = {
+            ...state.settings[section],
+            ...incoming[section],
+          }
+        }
+      }
+      await saveState()
+      response.json(state.settings)
+    }),
+  )
+
+  app.delete(
+    '/api/state',
+    route(async (_request, response) => {
+      state = emptyState()
+      await saveState()
+      response.json({ ok: true })
+    }),
+  )
+
+  app.listen(port, () => {
+    console.log(
+      `nova-server listening on http://localhost:${port} (${pool ? 'postgres' : 'file'} storage)`,
+    )
+  })
+}
+
+await start()

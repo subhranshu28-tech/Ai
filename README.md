@@ -146,7 +146,9 @@ A free [Render Blueprint](https://render.com/docs/blueprint-spec) is included at
 1. Push this repo to GitHub (already done).
 2. In Render, choose **New → Blueprint** and select `subhranshu28-tech/Ai`.
 3. Render creates `nova-server` (web service) and `nova-admin` (static site).
-4. The admin build receives `VITE_ADMIN_API` from the server's public URL automatically.
+4. Supply `DATABASE_URL` (a Render Postgres connection string) for the web service
+   when prompted; otherwise state is stored on the ephemeral local filesystem.
+5. The admin build receives `VITE_ADMIN_API` from the server's public URL automatically.
 
 Free web services sleep after inactivity, so the first admin request after a idle
 period may take a few seconds. The Flutter app's admin URL should be set to the
@@ -157,4 +159,4 @@ period may take a few seconds. The Flutter app's admin URL should be set to the
 - Chatting itself is client-side; the bridge is only for admin reporting.
 - Streaming uses Server-Sent Events (SSE); non-streaming mode is available in Settings.
 - Gemini uses the `generateContent` / `streamGenerateContent` REST endpoints.
-- The admin panel is frontend-only and expects a backend to provide data.
+- The admin panel reads and writes all data through `nova-server`.

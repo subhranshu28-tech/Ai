@@ -13,11 +13,12 @@ services:
         value: "22"
       - key: PORT
         value: "10000"
+      - key: DATABASE_URL
+        sync: false # Render Postgres connection string; file storage is used if unset
 
   # React admin console
   - type: static
     name: nova-admin
-    plan: free
     rootDir: nova-admin
     buildCommand: pnpm install --frozen-lockfile && pnpm build
     publishPath: dist

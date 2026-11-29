@@ -4,7 +4,13 @@ Small Express bridge between **Nova Chat** (Flutter) and **Nova Admin** (React).
 
 The Flutter app posts conversation metadata, usage and model activity to
 `POST /api/ingest`. The admin console polls `GET /api/state` and writes changes
-back through the mutation endpoints. Data is persisted to `data/state.json`.
+back through the mutation endpoints.
+
+State is persisted as a single JSON document. Set `DATABASE_URL` to a Postgres
+connection string for durable storage (the server creates the `nova_admin.state`
+table automatically). Without `DATABASE_URL`, it falls back to `data/state.json`,
+which is suitable only for local development because Render's filesystem is
+ephemeral.
 
 ## Run
 
