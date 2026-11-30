@@ -132,27 +132,35 @@ pnpm install
 pnpm dev          # http://localhost:3001
 ```
 
-The app posts to `/api/ingest` and the admin polls `/api/state`. Set the app's
-admin URL in Settings (`http://10.0.2.2:3001` on the Android emulator, or your
-computer's LAN address on a device). Set `VITE_ADMIN_API` for the admin panel if
-the bridge is not on `localhost:3001`. See [nova-server/README.md](nova-server/README.md)
-for the full endpoint list.
+The app posts to `/api/ingest` and the admin polls `/api/state`. The Flutter app
+defaults to the hosted bridge URL below; a local bridge can still be selected in
+Settings (`http://10.0.2.2:3001` on the emulator, or your computer's LAN address
+on a device). Set `VITE_ADMIN_API` for a self-hosted admin panel if the bridge is
+not on `localhost:3001`. See [nova-server/README.md](nova-server/README.md) for
+the full endpoint list.
 
 ## Hosting (Render)
 
-A free [Render Blueprint](https://render.com/docs/blueprint-spec) is included at
-`render.yaml`. It deploys both parts from this repo:
+The current live deployment is:
+
+- Admin console: https://nova-admin-mjat.onrender.com
+- Bridge API: https://nova-server-fnzu.onrender.com
+- Health check: https://nova-server-fnzu.onrender.com/api/health
+
+A [Render Blueprint](https://render.com/docs/blueprint-spec) is included at
+`render.yaml` for redeploying from scratch. It deploys both parts from this repo:
 
 1. Push this repo to GitHub (already done).
 2. In Render, choose **New → Blueprint** and select `subhranshu28-tech/Ai`.
 3. Render creates `nova-server` (web service) and `nova-admin` (static site).
 4. Supply `DATABASE_URL` (a Render Postgres connection string) for the web service
    when prompted; otherwise state is stored on the ephemeral local filesystem.
-5. The admin build receives `VITE_ADMIN_API` from the server's public URL automatically.
+5. The admin build receives the server's public URL as `VITE_ADMIN_API`.
 
-Free web services sleep after inactivity, so the first admin request after a idle
-period may take a few seconds. The Flutter app's admin URL should be set to the
-`nova-server` URL for real devices/emulators.
+Free web services sleep after inactivity, so the first admin request after an idle
+period may take a few seconds while the service wakes up. The Flutter app already
+ships with the hosted bridge URL as its default, so reports from devices and
+emulators appear in the live admin console.
 
 ## Notes
 

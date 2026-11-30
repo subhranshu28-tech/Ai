@@ -12,6 +12,9 @@ table automatically). Without `DATABASE_URL`, it falls back to `data/state.json`
 which is suitable only for local development because Render's filesystem is
 ephemeral.
 
+The live deployment is available at `https://nova-server-fnzu.onrender.com`
+(`GET /api/health` and `GET /api/state`).
+
 ## Run
 
 ```bash

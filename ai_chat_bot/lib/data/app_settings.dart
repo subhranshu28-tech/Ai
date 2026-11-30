@@ -18,7 +18,7 @@ class AppSettings {
     this.streaming = true,
     this.freeModelsOnly = true,
     this.themeMode = ThemeMode.system,
-    this.adminUrl = 'http://10.0.2.2:3001',
+    this.adminUrl = 'https://nova-server-fnzu.onrender.com',
     this.adminSync = true,
     String? deviceId,
   })  : apiKeys = apiKeys ?? <String, String>{},
@@ -117,7 +117,8 @@ class AppSettings {
         (mode) => mode.name == json['themeMode'],
         orElse: () => ThemeMode.system,
       ),
-      adminUrl: (json['adminUrl'] as String?) ?? 'http://10.0.2.2:3001',
+      adminUrl: (json['adminUrl'] as String?) ??
+          'https://nova-server-fnzu.onrender.com',
       adminSync: (json['adminSync'] as bool?) ?? true,
       deviceId: json['deviceId'] as String?,
     );

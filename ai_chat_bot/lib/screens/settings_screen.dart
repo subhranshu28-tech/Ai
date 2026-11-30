@@ -280,7 +280,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       controller: _adminUrlController,
                       decoration: const InputDecoration(
                         labelText: 'Admin server URL',
-                        hintText: 'http://10.0.2.2:3001',
+                        hintText: 'https://nova-server-fnzu.onrender.com',
                         border: OutlineInputBorder(),
                       ),
                       onChanged: (value) =>
@@ -317,8 +317,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Use 10.0.2.2 for the Android emulator, or your computer\'s '
-                      'LAN address for a physical device.',
+                      'The hosted server URL works on devices and emulators. '
+                      'Use 10.0.2.2:3001 only for a local bridge in the emulator.',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
