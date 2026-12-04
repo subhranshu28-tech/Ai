@@ -1,6 +1,6 @@
 # Ai
 
-A two-part AI chat product:
+An AI chat product with three parts:
 
 | Project | Stack | What it is |
 | --- | --- | --- |
@@ -10,7 +10,7 @@ A two-part AI chat product:
 
 The Flutter app talks directly to AI providers and stores chat history locally.
 It reports metadata to `nova-server`, which the admin console reads and writes.
-No demo data is bundled — both sides start empty.
+No demo data is bundled — the app and admin console start empty.
 
 ---
 
